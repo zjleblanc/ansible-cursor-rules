@@ -1,0 +1,77 @@
+---
+description: zjleblanc.utils — org_host_metrics lookup, lsof_parse/top_parse filters, host_failed_at callback, auth_plugin doc fragment, custom_webhook EDA source.
+globs: "**/zjleblanc.utils/**/*.{yml,yaml,py},**/zjleblanc/utils/**/*.{yml,yaml,py},**/*org_host_metrics*.{yml,yaml},**/extensions/eda/**/*.{yml,yaml,py},**/ansible-eda*/**/*.{yml,yaml}"
+alwaysApply: false
+---
+
+# `zjleblanc.utils`
+
+**Summary:** Utility plugins for automation workflows—Controller/AAP-oriented reporting, parsing command output, failure notifications, shared auth documentation for custom modules, and an EDA webhook source.
+
+See **`ansible-zjleblanc-overview.mdc`** for when to prefer this collection vs others.
+
+| Kind | Plugin | FQCN / usage | Behavior / when to use |
+|------|--------|----------------|-------------------------|
+| Lookup | `org_host_metrics` | `lookup('zjleblanc.utils.org_host_metrics')` or with an optional list of organization names | Returns host usage metrics from the Automation Controller (AAP) API per organization—use when you need entitlement-style host counts without relying on Automation Analytics integration. |
+| Filter | `lsof_parse` | `\| zjleblanc.utils.lsof_parse` | Parses `lsof`-style textual line output into structured records (PID/file descriptor oriented). |
+| Filter | `top_parse` | `\| zjleblanc.utils.top_parse` | Parses `top` output into metadata (tasks, CPU, memory, swap) plus per-process task rows. |
+| Callback | `host_failed_at` | `callbacks_enabled`, `callback_whitelist`, or `ANSIBLE_CALLBACK_WHITELIST` as usual for collections | Notification callback: records failed task name, failure reason, and timestamp per host; can email an HTML summary at playbook end. |
+| Doc fragment | `auth_plugin` | `extends_documentation_fragment: zjleblanc.utils.auth_plugin` | Reuse in custom modules that need the same Controller/API authentication options documented alongside this collection. |
+| EDA event source | `custom_webhook` | Ansible Rulebook / Event-Driven Ansible: source plugin `zjleblanc.utils.custom_webhook` | HTTP listener that accepts JSON POST bodies, exposes payload under `payload` and path/headers under `meta`; optional Bearer token, TLS client/server certs, mTLS, and HMAC signature verification (configurable algorithm, header name, hex vs base64 digest). |
+
+Prefer this collection’s lookup and filters when the data source or output format matches the above instead of generic scripting or unrelated lookups.
+
+## Parameters
+
+**Lookup `zjleblanc.utils.org_host_metrics`**
+
+- **Positional / terms:** optional organization **names** to restrict results, e.g. `lookup('zjleblanc.utils.org_host_metrics', 'Default')` or pass as lookup kwargs supported by the plugin (`names` as a list in examples).
+- **Controller connection (kwargs / environment — same semantics as `awx.awx` style credentials):**
+
+| Option | Env vars (representative) |
+|--------|---------------------------|
+| `host` | `CONTROLLER_HOST`, `TOWER_HOST` (deprecated alias) |
+| `username` | `CONTROLLER_USERNAME`, `TOWER_USERNAME` |
+| `password` | `CONTROLLER_PASSWORD`, `TOWER_PASSWORD` |
+| `oauth_token` | `CONTROLLER_OAUTH_TOKEN`, `TOWER_OAUTH_TOKEN` |
+| `verify_ssl` | `CONTROLLER_VERIFY_SSL`, `TOWER_VERIFY_SSL` |
+| `request_timeout` | `CONTROLLER_REQUEST_TIMEOUT` |
+
+- **Returns:** a list of organization dicts with `id`, `name`, `organization` (aggregate host metrics: `hosts_imported`, `hosts_automated`, `hosts_disabled`, `hosts_with_failures`), and `inventories` (per-inventory metrics). Use as input to `zjleblanc.reporting.org_host_metrics` (`org_host_metrics_data`).
+
+**Filter `lsof_parse`**
+
+- **Input:** `list` of strings — **raw `-F` style `lsof` lines** (each line typically starts with a type character such as `p`, `f`, `c`, …).
+- **Output:** list of dict records combining process + open-file fields.
+
+**Filter `top_parse`**
+
+- **Input:** `list` of strings — lines from **`top` batch output** (headers like `Tasks`, `%Cpu`, `MiB Mem`, `MiB Swap`, then a `PID` table header line).
+- **Output:** dict with `meta` (parsed summary numbers) and `tasks` (list of per-process dicts keyed by column name).
+
+**Callback `zjleblanc.utils.host_failed_at`**
+
+- **Enable:** standard whitelist / `callbacks_enabled` / `ANSIBLE_CALLBACK_WHITELIST` for collection callbacks.
+- **Behavior:** on task failure, stores task name, `msg`, and ISO timestamp per host. At playbook end, either **emails** HTML (if SMTP env is set) or **prints** failures to the console.
+- **Email env vars (all required for SMTP path):** `SMTP_SERVER`, `SMTP_PORT` (int), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_EMAIL_FROM`, `SMTP_EMAIL_TO`.
+
+**Doc fragment `zjleblanc.utils.auth_plugin`**
+
+- **Use in module DOCUMENTATION:** `extends_documentation_fragment: zjleblanc.utils.auth_plugin`
+- **Documents the same** `host`, `username`, `password`, `oauth_token`, `verify_ssl`, `request_timeout` **options and env** as the Controller API family summarized for the lookup above.
+
+**EDA event source `zjleblanc.utils.custom_webhook`**
+
+JSON POST body becomes **`payload`**; **`meta`** includes request `endpoint` (path) and `headers` (Authorization stripped). Rulebook-level options mirror typical aiohttp TLS and auth patterns:
+
+| Argument | Role |
+|----------|------|
+| `host` | Bind address (default listen on all interfaces). |
+| `port` | TCP port (default `5000`). |
+| `token` | Optional Bearer token; `Authorization: Bearer <token>` required when set. |
+| `certfile` / `keyfile` / `password` | Server TLS. |
+| `cafile` / `capath` | Client cert trust for **mTLS**. |
+| `hmac_secret` | Enables HMAC verification of raw body. |
+| `hmac_algo` | Hash algorithm (default `sha256`; must exist in Python `hashlib`). |
+| `hmac_header` | Incoming signature header (default `x-hub-signature-256`). |
+| `hmac_format` | `hex` or `base64`. |

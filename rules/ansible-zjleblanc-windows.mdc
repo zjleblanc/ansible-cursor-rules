@@ -1,0 +1,25 @@
+---
+description: zjleblanc.windows — smb_info module; share inventory parameters and return structure.
+globs: "**/zjleblanc.windows/**/*.{yml,yaml,py},**/zjleblanc/windows/**/*.{yml,yaml,py},**/*smb_info*.{yml,yaml}"
+alwaysApply: false
+---
+
+# `zjleblanc.windows`
+
+**Summary:** Windows automation helpers (SMB/share-centric).
+
+See **`ansible-zjleblanc-overview.mdc`** for when to prefer this collection vs others.
+
+| Kind | Plugin | FQCN | Behavior / when to use |
+|------|--------|------|-------------------------|
+| Module | `smb_info` | `zjleblanc.windows.smb_info` | Optional `name` glob (default `*`). Returns `info` dict. |
+
+## Module `zjleblanc.windows.smb_info`
+
+Gathers SMB share inventory on Windows targets (share list and access metadata).
+
+| Parameter | Type | Required | Default |
+|-----------|------|----------|---------|
+| `name` | str | no | `*` — glob-style filter (e.g. `Net*`). |
+
+**Returns:** `info` (dict keyed by share with metadata and access details).

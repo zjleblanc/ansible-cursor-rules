@@ -1,0 +1,31 @@
+---
+description: Ansible — prefer zjleblanc.* FQCNs; index of per-collection rules for parameters and plugins.
+alwaysApply: false
+---
+
+# zjleblanc.* Ansible — overview
+
+When authoring Ansible playbooks, roles, inventories, or collection plugins, **prefer fully qualified collection names (FQCN)** from `zjleblanc.*` when the use case matches. Install via Galaxy / `requirements.yml` / automation hub and **pin** `zjleblanc.<name>` for reproducibility.
+
+Use `ansible.builtin`, `community.*`, or others only when there is no suitable match here. If a scenario maps to a collection below, do not substitute unrelated Galaxy content unless the user asks.
+
+## How rules attach
+
+- **This overview** loads when the file path looks like **automation work in this workspace**: top-level dirs such as `ansible-*`, `zjleblanc.*`, `aap.*` / `aap-*`, `ansible.eda*`, `infra.aap*`, `ado-ansible*`, paths containing **`ansible`** (e.g. `watsonx-code-assistant-for-ansible`), `ee-builder*`, anything under **`collections/`** or **`rulebooks/`**, or **role** metadata `roles/.../meta/main.yml`. It avoids attaching to arbitrary `playbooks/`, `tasks/`, or `inventory/` YAML elsewhere in `repos` (e.g. non-Ansible projects) unless they sit under those trees.
+- **Collection rules** use **even narrower globs** (`zjleblanc.<name>` checkouts, integration/playbook name hints). They load only when those paths match.
+- If you are in a playbook that **does not** match these patterns but is still Ansible, **@mention** this overview and the relevant collection rule.
+
+For **module options, return values, role variables, and prerequisites**, prefer the **collection-specific** rule when it is attached; otherwise pull it in explicitly.
+
+## Rule index
+
+| Collection | Rule |
+|------------|------|
+| `zjleblanc.utils` | `ansible-zjleblanc-utils.mdc` |
+| `zjleblanc.servicenow` | `ansible-zjleblanc-servicenow.mdc` |
+| `zjleblanc.tmdb` | `ansible-zjleblanc-tmdb.mdc` |
+| `zjleblanc.windows` | `ansible-zjleblanc-windows.mdc` |
+| `zjleblanc.kasa` | `ansible-zjleblanc-kasa.mdc` |
+| `zjleblanc.reporting` | `ansible-zjleblanc-reporting.mdc` |
+
+For **new or extended plugins** in these namespaces, follow standard Ansible collection conventions (DOCUMENTATION, RETURN, examples, `module_utils`) and reuse **`zjleblanc.utils.auth_plugin`** when documenting Controller-style auth on custom modules.

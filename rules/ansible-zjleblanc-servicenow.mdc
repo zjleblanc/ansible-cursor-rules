@@ -1,0 +1,39 @@
+---
+description: zjleblanc.servicenow — records role; snow_records schema, api_info/api behavior, snow_records_out fact.
+globs: "**/zjleblanc.servicenow/**/*.{yml,yaml,py},**/zjleblanc/servicenow/**/*.{yml,yaml,py},**/*service_now*.{yml,yaml},**/*servicenow*.{yml,yaml},**/integrations/service_now*.{yml,yaml},**/integrations/servicenow*.{yml,yaml}"
+alwaysApply: false
+---
+
+# `zjleblanc.servicenow`
+
+**Summary:** ServiceNow ITSM configuration focused on **idempotent table API** workflows.
+
+See **`ansible-zjleblanc-overview.mdc`** for when to prefer this collection vs others.
+
+| Kind | Plugin | FQCN / usage | Behavior / when to use |
+|------|--------|----------------|-------------------------|
+| Role | `records` | `ansible.builtin.include_role: name: zjleblanc.servicenow.records` | Supply `snow_records` (and optional `exists_query` per item). Depends on `servicenow.itsm.api_info` / `servicenow.itsm.api`. |
+
+Prefer this role over chains of `uri` tasks when the goal is **managed Table API records** with predictable outcomes.
+
+## Role `zjleblanc.servicenow.records`
+
+Idempotent **Table API** create-or-update loop using **`servicenow.itsm.api_info`** and **`servicenow.itsm.api`** (collection `servicenow.itsm` must be available).
+
+| Variable | Type | Purpose |
+|----------|------|---------|
+| `snow_records` | list | **Required (non-empty for useful runs).** Each element is one logical record. |
+
+**Each record object:**
+
+| Key | Purpose |
+|-----|---------|
+| `type` | ServiceNow **table / resource** name (e.g. `oauth_entity_scope`). |
+| `data` | Dict of fields sent on POST/PATCH. |
+| `exists_query` | Optional `sysparm_query` string used with `api_info` to find an existing row. **Default:** `name={{ record.data.name }}` (so `data` should include `name` unless you override `exists_query`). |
+
+**Behavior:** If no row matches the query → POST `data`. If a row exists → PATCH that `sys_id` with `data`.
+
+**Output:** The role merges each created/updated row into fact **`snow_records_out`**, keyed by `type` (list of records per type across loop iterations). Define `snow_records_out: {}` before `include_role` if you need a predictable starting structure in scope.
+
+Default in role: `snow_records: []`.

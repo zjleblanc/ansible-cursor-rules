@@ -1,0 +1,144 @@
+---
+description: zjleblanc.reporting — cve_info module, parse_updates/fact_headers filters, HTML report roles (table, cve, dnf, facts, org_host_metrics, cisco_facts).
+globs: "**/zjleblanc.reporting/**/*.{yml,yaml,py},**/zjleblanc/reporting/**/*.{yml,yaml,py},**/playbooks/reports/**/*.{yml,yaml},**/playbooks/**/reporting.{yml,yaml},**/playbooks/**/*report*.{yml,yaml},**/*_report.{yml,yaml}"
+alwaysApply: false
+---
+
+# `zjleblanc.reporting`
+
+**Summary:** **Interactive HTML reporting**—sortable tables, CVE-oriented data, RPM/update parsing for reports, and roles that wrap common reporting scenarios (facts, per-host tables, Cisco facts, DNF, org host metrics theme).
+
+See **`ansible-zjleblanc-overview.mdc`** for when to prefer this collection vs others.
+
+| Kind | Plugin | FQCN / usage | Behavior / when to use |
+|------|--------|----------------|-------------------------|
+| Module | `cve_info` | `zjleblanc.reporting.cve_info` | Red Hat Security Data API; `ids` list **or** filter mode with `severity` / `package` / `product` / `details`. |
+| Filter | `parse_updates` | `\| zjleblanc.reporting.parse_updates` | **Input:** list of strings from YUM/DNF/RPM-style stdout lines beginning with `Installed` / `Removed` (Oracle RPM naming conventions). **Output:** dict `installed`, `updated`, `removed` keyed by package name with `arch` / `release` / `version` / `old_version`. |
+| Filter | `fact_headers` | `\| zjleblanc.reporting.fact_headers(data_model, config)` | **Input:** fact dict + **config dict** with list keys `limit`, `limit_prefix`, `exclude`, `exclude_prefix` (use `[]` when unused). **Output:** ordered list of scalar column keys (skips `inventory_hostname` and dict/list values). |
+| Role | `cve` | `zjleblanc.reporting.cve` | HTML report role centered on CVE presentation. |
+| Role | `table` | `zjleblanc.reporting.table` | Generic interactive tabular HTML report. |
+| Role | `table_per_host` | `zjleblanc.reporting.table_per_host` | Table report split per managed host. |
+| Role | `dnf` | `zjleblanc.reporting.dnf` | Report patterns for DNF-oriented update/package context. |
+| Role | `org_host_metrics` | `zjleblanc.reporting.org_host_metrics` | Report role built around organization/host metrics narratives (pairs well with Controller metrics story). |
+| Role | `facts` | `zjleblanc.reporting.facts` | Fact-driven generic HTML report. |
+| Role | `cisco_facts` | `zjleblanc.reporting.cisco_facts` | Report role for Cisco network facts. |
+
+Suggest these when the user wants **HTML dashboards**, **sortable tables**, **CVE summaries**, or **structured fact reports** rather than one-off Jinja/HTML snippets.
+
+## Module `zjleblanc.reporting.cve_info`
+
+Queries Red Hat Security Data API (`https://access.redhat.com/hydra/rest/securitydata/cve`) for CVE metadata.
+
+**Modes:**
+
+1. **`ids` set:** fetch full details for each CVE id (list of strings). Returns `cves` grouped by severity bucket and `not_found` for unknown ids.
+2. **Filters without `ids`:** pass API filter params; if `details: false`, returns a flat list of CVE ids from the filter query; if `details: true` (default), resolves each id to full records.
+
+| Parameter | Type | Required | Notes |
+|-----------|------|----------|-------|
+| `ids` | list | no | When set, filter fields below are ignored for the initial listing. |
+| `severity` | str | no | Passed to API when listing ids (implementation uses string). |
+| `package` | str | no | Package filter. |
+| `product` | str | no | Product filter. |
+| `details` | bool | default `true` | When `false` and not using `ids`, return id list only. |
+
+Published YAML docs may describe list-typed filters; the **implemented** `argument_spec` uses strings for `severity`, `package`, and `product`. Prefer strings (or a single-element list coerced by Jinja) when in doubt.
+
+**Returns:** `cves`, `not_found` (when using `ids`).
+
+## Roles (HTML reports)
+
+All reporting roles render a template to **`dest`** on localhost or a **`…_remote_host`** / **`…_output_remote_host`** when set. File mode is typically `0664`.
+
+### `zjleblanc.reporting.table`
+
+Interactive single-table HTML report.
+
+| Variable | Purpose |
+|----------|---------|
+| `table_data` | **Required for meaningful output.** Tabular data: list of lists or list of dicts (see `table_data_type`). |
+| `table_data_type` | `dict` or list-oriented; default `dict`. |
+| `table_headers` | Optional column titles. |
+| `table_first_row_headers` | bool; treat first row as headers. |
+| `table_title`, `table_subtitle`, `table_desc` | Report chrome. |
+| `table_timestamp` | Generated timestamp string. |
+| `table_output_dest` | Default `{{ playbook_dir }}/zjleblanc.table.html`. |
+| `table_output_remote_host` | If set, delegate report copy to this host. |
+
+### `zjleblanc.reporting.table_per_host`
+
+One table section per host (same template family as `table`).
+
+| Variable | Purpose |
+|----------|---------|
+| `table_hosts` | Default `{{ ansible_play_hosts }}`. |
+| `table_data_fact` | **Expected:** fact on each host holding that host’s table rows (see role comments in `defaults`; often `table_data`). |
+| `table_headers_fact` | Per-host headers fact name (optional). |
+| `table_headers` | Shared headers for all hosts (optional). |
+| `table_data_type`, `table_first_row_headers` | Same idea as `table`. |
+| `table_output_dest` | Default `{{ playbook_dir }}/zjleblanc.table_per_host.html`. |
+| `table_accent_color` | CSS accent, default `#37a3a3`. |
+| `table_output_remote_host` | Optional delegate. |
+
+### `zjleblanc.reporting.facts`
+
+Builds columns from **Ansible facts** using `zjleblanc.reporting.fact_headers`.
+
+| Variable | Purpose |
+|----------|---------|
+| `facts_table_limit` | List of fact keys to **include** (if set, only these columns). |
+| `facts_table_limit_prefix` | Include keys starting with this prefix. |
+| `facts_table_exclude` / `facts_table_exclude_prefix` | Exclusion lists. |
+| `facts_table_title`, `facts_table_timestamp` | Report metadata. |
+| `facts_table_output_dest` | Default `{{ playbook_dir }}/zjleblanc.table.html`. |
+| `facts_table_output_remote_host` | Optional delegate. |
+
+**Filter `fact_headers` config:** pass a dict with **`limit`**, **`limit_prefix`**, **`exclude`**, **`exclude_prefix`** as **lists** (use `[]` for unused dimensions)—the filter uses `len(...)` and will error if keys are missing or not lists.
+
+### `zjleblanc.reporting.cve`
+
+| Variable | Purpose |
+|----------|---------|
+| `cve_list` | **Required.** List of CVE strings passed to `zjleblanc.reporting.cve_info` (`ids`). |
+| `cve_table_title`, `cve_table_subtitle`, `cve_table_desc`, `cve_table_timestamp` | Metadata. |
+| `cve_table_output_dest` | Default `{{ playbook_dir }}/zjleblanc.cve.html`. |
+| `cve_table_output_remote_host` | Optional. |
+| `cve_table_become_publish` | `become` when publishing remotely (default false). |
+
+### `zjleblanc.reporting.dnf`
+
+Linux patch report: expects facts from **earlier playbook tasks**.
+
+| Prerequisite facts / vars | Purpose |
+|---------------------------|---------|
+| `pkg_mgr_output` | Registered result from package manager tasks whose `.results` lines are parsed by `zjleblanc.reporting.parse_updates`. |
+| `pre_check_services` / `services` | Used with `ansible.utils.fact_diff` to build `post_check_diff` for the report. |
+
+| Role variable | Purpose |
+|----------------|---------|
+| `linux_patch_output_dest` | Default `{{ playbook_dir }}/zjleblanc.reporting.dnf.html`. |
+| `linux_patch_run_once` | One combined report vs per host (default true). |
+| `linux_patch_hosts` | Derived from `linux_patch_run_once`. |
+| `linux_patch_*` styling | Title, colors, `linux_patch_host_fact_cards` for header cards. |
+| `linux_patch_output_remote_host`, `linux_patch_become_publish` | Publish target and privilege. |
+
+### `zjleblanc.reporting.org_host_metrics`
+
+| Variable | Purpose |
+|----------|---------|
+| `org_host_metrics_data` | **Required (asserted in role).** Typically `lookup('zjleblanc.utils.org_host_metrics', …)` or a saved fact. |
+
+| Role variable | Purpose |
+|----------------|---------|
+| `org_host_metrics_title`, `org_host_metrics_desc`, `org_host_metrics_timestamp` | Metadata. |
+| `org_host_metrics_output_dest` | Default `{{ playbook_dir }}/zjleblanc.org_host_metrics.html`. |
+| `org_host_metrics_remote_host` | Optional delegate. Role uses `run_once: true`. |
+
+### `zjleblanc.reporting.cisco_facts`
+
+| Variable | Purpose |
+|----------|---------|
+| `cisco_facts_system` | **Required per host** (implicit): `ios`, `nxos`, or `iosxr` — hosts not in `cisco_facts_supported_systems` are skipped. |
+| `cisco_facts_report_hosts` | Default `{{ ansible_play_hosts }}`. |
+| `cisco_facts_output_dest`, styling vars | Report path and theme. |
+| `cisco_facts_output_remote_host` | Optional delegate. Role gathers facts via `cisco.ios.ios_facts`, `cisco.iosxr.iosxr_facts`, or `cisco.nxos.nxos_facts` then renders with `run_once: true`. |

@@ -1,0 +1,48 @@
+---
+description: zjleblanc.tmdb — favorite_movies and favorite_movies_info modules; TMDB env vars and return values.
+globs: "**/zjleblanc.tmdb/**/*.{yml,yaml,py},**/zjleblanc/tmdb/**/*.{yml,yaml,py},**/*tmdb*.{yml,yaml},**/playbooks/**/*tmdb*.{yml,yaml}"
+alwaysApply: false
+---
+
+# `zjleblanc.tmdb`
+
+**Summary:** The Movie Database (TMDB) API—account favorites and related read/update operations.
+
+See **`ansible-zjleblanc-overview.mdc`** for when to prefer this collection vs others.
+
+| Kind | Plugin | FQCN | Behavior / when to use |
+|------|--------|------|-------------------------|
+| Module | `favorite_movies` | `zjleblanc.tmdb.favorite_movies` | TMDB favorites idempotency; `api_url`, `api_key`, `username`, `password`, `account_id`, `movie_id`, `state`. Env fallbacks `TMDB_*`. |
+| Module | `favorite_movies_info` | `zjleblanc.tmdb.favorite_movies_info` | Read favorites; same auth vars without `movie_id`/`state`. |
+
+Use these for TMDB favorites workflows instead of raw `uri` unless the user explicitly wants low-level HTTP.
+
+## Module `zjleblanc.tmdb.favorite_movies`
+
+Ensures a movie is present or absent in the account favorites (idempotent against current favorites list).
+
+| Parameter | Type | Required | Default / notes |
+|-----------|------|----------|------------------|
+| `api_url` | str | yes | TMDB API base URL. Env: `TMDB_API`. |
+| `api_key` | str | yes | TMDB API key. Env: `TMDB_API_KEY`. `no_log` in module. |
+| `username` | str | yes | TMDB username. Env: `TMDB_USERNAME`. |
+| `password` | str | yes | TMDB password. Env: `TMDB_PASSWORD`. `no_log`. |
+| `account_id` | str | yes | Account whose favorites are updated. Env: `TMDB_ACCOUNT_ID`. |
+| `movie_id` | str | yes | Numeric TMDB movie id (from movie page URL). |
+| `state` | str | no | `present` (default) or `absent`. |
+
+**Returns:** `favorites` (list of movie dicts after the operation). Supports check mode.
+
+## Module `zjleblanc.tmdb.favorite_movies_info`
+
+Read-only list of favorite movies for an account.
+
+| Parameter | Type | Required | Notes |
+|-----------|------|----------|--------|
+| `api_url` | str | yes | Env: `TMDB_API`. |
+| `api_key` | str | yes | Env: `TMDB_API_KEY`. |
+| `username` | str | yes | Env: `TMDB_USERNAME`. |
+| `password` | str | yes | Env: `TMDB_PASSWORD`. |
+| `account_id` | str | yes | Env: `TMDB_ACCOUNT_ID`. |
+
+**Returns:** `favorites` (list of movie dicts).

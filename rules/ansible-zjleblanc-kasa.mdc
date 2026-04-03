@@ -1,0 +1,73 @@
+---
+description: zjleblanc.kasa — discover, smart_device, smart_dimmer modules and kasa_host filter; async/python-kasa notes.
+globs: "**/zjleblanc.kasa/**/*.{yml,yaml,py},**/zjleblanc/kasa/**/*.{yml,yaml,py},**/playbooks/kasa/**/*.{yml,yaml},**/*kasa*.{yml,yaml}"
+alwaysApply: false
+---
+
+# `zjleblanc.kasa`
+
+**Summary:** TP-Link Kasa smart devices—discovery, generic smart device operations, dimmers, and Jinja helpers.
+
+See **`ansible-zjleblanc-overview.mdc`** for when to prefer this collection vs others.
+
+| Kind | Plugin | FQCN | Behavior / when to use |
+|------|--------|------|-------------------------|
+| Module | `discover` | `zjleblanc.kasa.discover` | Discover Kasa devices on the network for later tasks. |
+| Module | `smart_device` | `zjleblanc.kasa.smart_device` | Control or query a smart device (non-dimmer specifics per module options). |
+| Module | `smart_dimmer` | `zjleblanc.kasa.smart_dimmer` | Dimming-oriented control for supported Kasa dimmers. |
+| Filter | `kasa_host` | `\| zjleblanc.kasa.kasa_host(smart_devices, alias)` | Match device `alias`, return `host` IP/hostname or `None`. |
+
+Default here for **Kasa** home automation instead of unrelated vendor examples.
+
+Python **async** modules; require `python-kasa` on the controller/execution environment.
+
+## Module `zjleblanc.kasa.discover`
+
+Broadcast discovery for TP-Link Kasa devices.
+
+| Parameter | Type | Default | Notes |
+|-----------|------|---------|-------|
+| `target` | str | `255.255.255.255` | Broadcast address (use subnet broadcast if multi-homed). |
+| `timeout` | int | `5` | Seconds to wait for replies. |
+| `discovery_packets` | int | `3` | Number of discovery broadcasts. |
+| `interface` | str | omit | Bind to a specific interface. |
+
+**Returns:** `smart_devices` (list of normalized device dicts). `changed: true` when at least one device is found. Supports check mode (no discovery in check mode path).
+
+## Module `zjleblanc.kasa.smart_device`
+
+Control or query devices by IP; supports multiple targets for read/update operations.
+
+| Parameter | Type | Required | Notes |
+|-----------|------|----------|-------|
+| `target` | list of elements str | yes | At least one host/IP. Single string in YAML may be coerced to one-element list—prefer a list. |
+| `state` | str | no | `enabled`, `disabled`, or `updated` (refresh info only). |
+| `alias` | str | no | Set Kasa alias (single target only). |
+| `mac` | str | no | Set MAC (single target only). |
+
+**Constraints:** `alias` / `mac` cannot be used when `target` has more than one address. On failure to resolve a host, task fails with `not_found` in the result.
+
+**Returns:** `smart_devices` (dict mapping host to device info).
+
+## Module `zjleblanc.kasa.smart_dimmer`
+
+Same as `smart_device` for **dimmer** device types only; fails if a target is not a dimmer.
+
+| Parameter | Type | Required | Notes |
+|-----------|------|----------|-------|
+| `target` | str | yes | **Single** host/IP per invocation (`argument_spec` uses `str`). For several dimmers, use `loop` or separate tasks. Published YAML docs sometimes show a list; that matches `smart_device`, not this module’s spec. |
+| `state` | str | no | `enabled` / `disabled` / `updated`. |
+| `brightness` | int | no | 0–100. |
+| `transition` | int | no | Transition time in **milliseconds** (used with on/off/brightness where supported). |
+| `alias` | str | no | Mutually exclusive with multi-address (N/A for single `target`). |
+| `mac` | str | no | Same as `alias`. |
+
+**Returns:** `smart_dimmers` (dict per host, includes `on_since` where available).
+
+## Filter `zjleblanc.kasa.kasa_host`
+
+**Usage:** `list_of_devices | zjleblanc.kasa.kasa_host(alias_string)`
+
+**Inputs:** `smart_devices` (list from `discover` / module results), `alias` (exact match on device `alias` field).
+
+**Returns:** Host/IP string for that alias, or `None` if not found.
